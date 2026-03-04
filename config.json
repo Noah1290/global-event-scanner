@@ -1,0 +1,37 @@
+{
+  "scraper": {
+    "timeout": 10000,
+    "maxRetries": 3,
+    "backoff": [500, 1500, 3000],
+    "cacheTTL": 600000,
+    "rateLimit": {
+      "venueMinIntervalMs": 3000,
+      "domainMaxPerMinute": 20
+    }
+  },
+  "scoring": {
+    "weights": {
+      "buzz": 0.35,
+      "organizer": 0.15,
+      "selloutVelocity": 0.15,
+      "ticketStatus": 0.15,
+      "venueCapacity": 0.10,
+      "artistPopularity": 0.10
+    },
+    "highValueThreshold": 75
+  },
+  "alerts": {
+    "maxPerHour": 3,
+    "types": [
+      "high-value",
+      "new-event",
+      "sellout-warning",
+      "ticket-release"
+    ]
+  },
+  "schedule": {
+    "scanCron": "*/5 * * * *",
+    "socialBuzzCron": "*/30 * * * *",
+    "ticketStatusCron": "*/10 * * * *"
+  }
+}

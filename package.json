@@ -1,0 +1,21 @@
+{
+  "name": "global-event-scanner",
+  "version": "1.0.0",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "scan": "node scanOnce.js",
+    "lint": "echo 'No linter configured'",
+    "test": "echo 'No tests configured yet' && exit 0"
+  },
+  "keywords": ["events", "scanner", "scraper", "telegram"],
+  "author": "Noah",
+  "license": "ISC",
+  "description": "Worldwide event scanning system that detects events, analyzes tickets, measures social buzz, and sends Telegram alerts.",
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "dotenv": "^17.3.1",
+    "node-cron": "^4.2.1",
+    "node-fetch": "^2.7.0"
+  }
+}
