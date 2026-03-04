@@ -123,6 +123,10 @@ function extractDate($, $parent, selector) {
   const datetimeAttr = el.attr('datetime');
   if (datetimeAttr) return datetimeAttr;
 
+  // Try content attribute (common for <meta> elements with itemprop)
+  const contentAttr = el.attr('content');
+  if (contentAttr) return contentAttr;
+
   // Fall back to text content
   return el.text().trim() || null;
 }

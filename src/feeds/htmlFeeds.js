@@ -108,6 +108,104 @@ const feeds = [
     baseUrl: 'https://www.accorarena.com',
     // Note: Accor Arena may require different URL or API endpoint.
   },
+
+  // ===== US VENUES =====
+
+  {
+    id: 'cats-cradle',
+    name: "Cat's Cradle",
+    url: 'https://www.catscradle.com/events',
+    type: 'html',
+    city: 'Carrboro',
+    country: 'United States',
+    capacity: 750,
+    selector: {
+      item: '.eventWrapper',
+      title: '#eventTitle h2',
+      date: '.eventMonth',
+      link: '#eventTitle a.url',
+      venue: null,
+      status: null,
+    },
+    baseUrl: 'https://www.catscradle.com',
+    // RHP CMS — server-rendered HTML with full event data
+  },
+  {
+    id: 'metro-chicago',
+    name: 'Metro Chicago',
+    url: 'https://metrochicago.com/events/',
+    type: 'html',
+    city: 'Chicago',
+    country: 'United States',
+    capacity: 1100,
+    selector: {
+      item: '.eventWrapper',
+      title: '#eventTitle h2',
+      date: '.eventMonth',
+      link: '#eventTitle a.url',
+      venue: null,
+      status: null,
+    },
+    baseUrl: 'https://metrochicago.com',
+    // RHP CMS — same structure as Cat's Cradle
+  },
+  {
+    id: 'first-avenue',
+    name: 'First Avenue',
+    url: 'https://first-avenue.com/shows/',
+    type: 'html',
+    city: 'Minneapolis',
+    country: 'United States',
+    capacity: 1550,
+    selector: {
+      item: '.show_list_item',
+      title: 'h4 a',
+      date: '.date_container',
+      link: 'h4 a',
+      venue: null,
+      status: null,
+    },
+    baseUrl: 'https://first-avenue.com',
+    // Custom WordPress theme — server-rendered show listings
+  },
+  {
+    id: 'crystal-ballroom',
+    name: 'Crystal Ballroom',
+    url: 'https://www.crystalballroompdx.com/events/',
+    type: 'html',
+    city: 'Portland',
+    country: 'United States',
+    capacity: 1500,
+    selector: {
+      item: '.pp-content-post.type-tribe_events',
+      title: '.title',
+      date: '[itemprop="datePublished"]',
+      link: '.wm-tour-schedule-wrap > a',
+      venue: null,
+      status: null,
+    },
+    baseUrl: 'https://www.crystalballroompdx.com',
+    // WordPress + Tribe Events Calendar — server-rendered with schema.org metadata
+  },
+  {
+    id: 'palace-theatre',
+    name: 'Palace Theatre',
+    url: 'https://www.palacetheatre.org/events/',
+    type: 'html',
+    city: 'Manchester',
+    country: 'United States',
+    capacity: 880,
+    selector: {
+      item: 'article.mec-event-article',
+      title: 'h3.mec-event-title a',
+      date: '.mec-event-d',
+      link: 'h3.mec-event-title a',
+      venue: null,
+      status: null,
+    },
+    baseUrl: 'https://www.palacetheatre.org',
+    // WordPress + Modern Events Calendar — server-rendered event listings
+  },
 ];
 
 /**
