@@ -3,8 +3,8 @@ const logger = require('../utils/logger');
 
 const TELEGRAM_API = 'https://api.telegram.org/bot';
 
-// Alert throttling: max 3 alerts per hour
-const MAX_ALERTS_PER_HOUR = 3;
+// Alert throttling: max 10 alerts per hour (fewer but better alerts now)
+const MAX_ALERTS_PER_HOUR = 10;
 const alertTimestamps = [];
 
 /**
@@ -38,37 +38,66 @@ function recordAlert() {
  */
 function formatAlert(event, alertType) {
   const headers = {
-    'high-value': '\uD83D\uDD25 HIGH VALUE EVENT DETECTED',
-    'new-event': '\uD83C\uDFB5 NEW EVENT ANNOUNCED',
-    'sellout-warning': '\u26A0\uFE0F SELLOUT WARNING',
-    'ticket-release': '\uD83C\uDFAB TICKET RELEASE REMINDER',
+    'high-value': '\uD83D\uDD25 KOOP-TIP: HIGH VALUE EVENT',
+    'sellout-warning': '\u26A0\uFE0F BIJNA UITVERKOCHT',
+    'ticket-release': '\uD83C\uDFAB TICKETS NU BESCHIKBAAR',
   };
 
   const header = headers[alertType] || '\uD83D\uDCE2 EVENT ALERT';
 
   const dateStr = event.date
-    ? new Date(event.date).toLocaleDateString('en-GB', {
+    ? new Date(event.date).toLocaleDateString('nl-NL', {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
         day: 'numeric',
       })
-    : 'TBA';
+    : 'Datum onbekend';
+
+  // Calculate days until event
+  let urgencyText = '';
+  if (event.date) {
+    const daysUntil = Math.floor((new Date(event.date) - new Date()) / (1000 * 60 * 60 * 24));
+    if (daysUntil >= 0 && daysUntil < 7) urgencyText = '\u23F0 Deze week!';
+    else if (daysUntil >= 7 && daysUntil < 14) urgencyText = '\u23F0 Volgende week!';
+    else if (daysUntil >= 14 && daysUntil < 30) urgencyText = '\u23F0 Binnen 1 maand \u2014 koop nu!';
+    else if (daysUntil >= 30 && daysUntil < 60) urgencyText = '\uD83D\uDCC5 Over ~' + Math.round(daysUntil / 7) + ' weken';
+  }
 
   const lines = [
     header,
     '',
     `\uD83C\uDFA4 ${event.title}`,
-    `\uD83D\uDCCD ${event.venue}, ${event.city}`,
+    `\uD83C\uDFDB ${event.venue}, ${event.city} (${event.country})`,
     `\uD83D\uDCC5 ${dateStr}`,
-    `\uD83D\uDCC8 Score: ${event.scores?.total || 0}/100`,
   ];
 
-  // Add score breakdown
+  if (urgencyText) {
+    lines.push(urgencyText);
+  }
+
+  lines.push('');
+  lines.push(`\uD83D\uDCC8 Score: ${event.scores?.total || 0}/100`);
+
+  // Add score breakdown with emoji indicators
   if (event.scores) {
-    lines.push('');
-    lines.push(`Buzz: ${event.scores.buzz} | Organizer: ${event.scores.organizer} | Ticket: ${event.scores.ticketStatus}`);
-    lines.push(`Capacity: ${event.scores.venueCapacity} | Velocity: ${event.scores.selloutVelocity} | Artist: ${event.scores.artistPopularity}`);
+    const cap = event.scores.venueCapacity;
+    const urg = event.scores.dateUrgency;
+    const tix = event.scores.ticketStatus;
+    lines.push(
+      `  \uD83C\uDFDF Venue: ${cap} | \u23F1 Urgentie: ${urg} | \uD83C\uDFAB Tickets: ${tix}`
+    );
+  }
+
+  // Buy recommendation
+  const total = event.scores?.total || 0;
+  lines.push('');
+  if (total >= 65) {
+    lines.push('\uD83D\uDFE2 STERK KOOPADVIES \u2014 Direct kopen!');
+  } else if (total >= 55) {
+    lines.push('\uD83D\uDFE1 KOOPADVIES \u2014 Overweeg te kopen');
+  } else if (total >= 45) {
+    lines.push('\uD83D\uDFE0 IN DE GATEN HOUDEN');
   }
 
   if (event.link) {
@@ -155,21 +184,37 @@ async function sendEventAlert(event, alertType) {
 async function processAlerts(events) {
   const scoring = require('../engine/scoring');
   let alertsSent = 0;
+  let skippedLowScore = 0;
 
-  for (const event of events) {
-    // High-value event alert
-    if (scoring.isHighValue(event)) {
-      const sent = await sendEventAlert(event, 'high-value');
-      if (sent) alertsSent++;
-      continue; // Don't send duplicate alerts for same event
+  // Sort by score descending so the best events get alerted first
+  const sorted = [...events].sort(
+    (a, b) => (b.scores?.total || 0) - (a.scores?.total || 0)
+  );
+
+  for (const event of sorted) {
+    // ONLY alert for high-value events (above threshold)
+    if (!scoring.isHighValue(event)) {
+      skippedLowScore++;
+      continue;
     }
 
-    // New event alert (for any new event)
-    const sent = await sendEventAlert(event, 'new-event');
+    // Determine alert type based on ticket status
+    let alertType = 'high-value';
+    const statusText = (event.raw?.statusText || '').toLowerCase();
+    if (statusText.includes('sold') || statusText.includes('uitverkocht')) {
+      continue; // Don't alert for sold-out events
+    }
+    if (statusText.includes('low') || statusText.includes('few') || statusText.includes('laatste')) {
+      alertType = 'sellout-warning';
+    }
+
+    const sent = await sendEventAlert(event, alertType);
     if (sent) alertsSent++;
   }
 
-  logger.info(`Processed alerts: ${alertsSent} sent out of ${events.length} events`);
+  logger.info(
+    `Processed alerts: ${alertsSent} sent, ${skippedLowScore} skipped (below threshold ${scoring.HIGH_VALUE_THRESHOLD}) out of ${events.length} events`
+  );
   return alertsSent;
 }
 

@@ -180,8 +180,8 @@ function normalizeEvent(raw) {
     raw,
     scores: {
       buzz: 0,
-      organizer: 50, // default neutral score
-      selloutVelocity: 0,
+      organizer: 0,
+      dateUrgency: 0,
       ticketStatus: 0,
       venueCapacity: 0,
       artistPopularity: 0,

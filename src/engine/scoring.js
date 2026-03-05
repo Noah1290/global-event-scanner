@@ -1,24 +1,33 @@
 const logger = require('../utils/logger');
 
 /**
- * Scoring weights as defined by Copilot.
+ * Scoring weights — tuned for MVP where we have:
+ *   - venueCapacity (from feed definitions)
+ *   - ticketStatus (from some feeds)
+ *   - dateUrgency (calculated from event date)
  *
- * total = (buzz * 0.35) + (organizer * 0.15) + (sellout * 0.15) +
- *         (ticket * 0.15) + (capacity * 0.10) + (artist * 0.10)
+ * Phase 2 will add real buzz, organizer, and artist data.
+ * Until then, those get low weights to avoid noise.
+ *
+ * total = (capacity * 0.30) + (dateUrgency * 0.25) + (ticket * 0.20) +
+ *         (buzz * 0.10) + (organizer * 0.10) + (artist * 0.05)
  */
 const WEIGHTS = {
-  buzz: 0.35,
-  organizer: 0.15,
-  selloutVelocity: 0.15,
-  ticketStatus: 0.15,
-  venueCapacity: 0.10,
-  artistPopularity: 0.10,
+  venueCapacity: 0.30,
+  dateUrgency: 0.25,
+  ticketStatus: 0.20,
+  buzz: 0.10,
+  organizer: 0.10,
+  artistPopularity: 0.05,
 };
 
 /**
  * High-value event threshold.
+ * Events scoring above this trigger a Telegram alert.
+ * With MVP data (capacity + urgency + ticket status) the realistic
+ * max is ~85. Threshold 45 catches top-tier venue events happening soon.
  */
-const HIGH_VALUE_THRESHOLD = 75;
+const HIGH_VALUE_THRESHOLD = 45;
 
 /**
  * Clamp a score to 0–100 range.
@@ -31,21 +40,48 @@ function clamp(score) {
 
 /**
  * Calculate venue capacity score based on capacity.
- * Larger venues = higher score.
+ * Larger venues = bigger acts = more likely to sell out = worth buying early.
  * @param {number} capacity - Venue capacity
  * @returns {number} Score 0–100
  */
 function calcVenueCapacityScore(capacity) {
-  if (!capacity || capacity <= 0) return 30; // default for unknown
+  if (!capacity || capacity <= 0) return 20; // unknown = low score
 
-  // Scale: 0–500 = 20, 500–2000 = 40, 2000–5000 = 55,
-  //        5000–10000 = 70, 10000–20000 = 85, 20000+ = 95
-  if (capacity < 500) return 20;
-  if (capacity < 2000) return 40;
-  if (capacity < 5000) return 55;
-  if (capacity < 10000) return 70;
-  if (capacity < 20000) return 85;
-  return 95;
+  // Scale: small clubs → arenas
+  if (capacity < 500) return 15;    // tiny club
+  if (capacity < 1000) return 25;   // small venue
+  if (capacity < 2000) return 40;   // mid-size venue
+  if (capacity < 5000) return 60;   // large venue
+  if (capacity < 10000) return 75;  // big venue
+  if (capacity < 20000) return 90;  // arena
+  return 100;                        // mega arena
+}
+
+/**
+ * Calculate date urgency score.
+ * Events happening in the "buy window" (2–6 weeks) score highest.
+ * Too far away = low urgency. Already past or within days = too late.
+ * @param {string|null} dateStr - ISO date string
+ * @returns {number} Score 0–100
+ */
+function calcDateUrgencyScore(dateStr) {
+  if (!dateStr) return 30; // unknown date = moderate urgency
+
+  const now = new Date();
+  const eventDate = new Date(dateStr);
+  if (isNaN(eventDate.getTime())) return 30;
+
+  const daysUntil = Math.floor((eventDate - now) / (1000 * 60 * 60 * 24));
+
+  if (daysUntil < 0) return 0;       // already past
+  if (daysUntil < 3) return 15;      // too late to buy usually
+  if (daysUntil < 7) return 50;      // this week — urgent
+  if (daysUntil < 14) return 85;     // 1–2 weeks — prime buy window
+  if (daysUntil < 30) return 95;     // 2–4 weeks — best buy window
+  if (daysUntil < 60) return 75;     // 1–2 months — good time to buy
+  if (daysUntil < 120) return 50;    // 2–4 months — early bird
+  if (daysUntil < 240) return 30;    // 4–8 months — very early
+  return 15;                          // 8+ months — far out
 }
 
 /**
@@ -83,33 +119,41 @@ function calcTicketStatusScore(statusText) {
 function scoreEvent(event, overrides = {}) {
   const scores = event.scores || {};
 
-  // Apply overrides or defaults
-  scores.buzz = clamp(overrides.buzz ?? scores.buzz ?? 0);
-  scores.organizer = clamp(overrides.organizer ?? scores.organizer ?? 50);
-  scores.selloutVelocity = clamp(
-    overrides.selloutVelocity ?? scores.selloutVelocity ?? 0
+  // Venue capacity — from feed definition, most reliable signal in MVP
+  scores.venueCapacity = clamp(
+    overrides.venueCapacity ??
+      calcVenueCapacityScore(event.raw?.capacity) ??
+      20
   );
+
+  // Date urgency — calculated from event date
+  scores.dateUrgency = clamp(
+    overrides.dateUrgency ??
+      calcDateUrgencyScore(event.date) ??
+      30
+  );
+
+  // Ticket status — from HTML scraping (available on some feeds)
   scores.ticketStatus = clamp(
     overrides.ticketStatus ??
       calcTicketStatusScore(event.raw?.statusText) ??
       50
   );
-  scores.venueCapacity = clamp(
-    overrides.venueCapacity ??
-      calcVenueCapacityScore(event.raw?.capacity) ??
-      30
-  );
+
+  // Stubs for Phase 2 — default low to not inflate scores
+  scores.buzz = clamp(overrides.buzz ?? scores.buzz ?? 20);
+  scores.organizer = clamp(overrides.organizer ?? scores.organizer ?? 30);
   scores.artistPopularity = clamp(
-    overrides.artistPopularity ?? scores.artistPopularity ?? 0
+    overrides.artistPopularity ?? scores.artistPopularity ?? 20
   );
 
   // Calculate total score
   scores.total = Math.round(
-    scores.buzz * WEIGHTS.buzz +
-      scores.organizer * WEIGHTS.organizer +
-      scores.selloutVelocity * WEIGHTS.selloutVelocity +
+    scores.venueCapacity * WEIGHTS.venueCapacity +
+      scores.dateUrgency * WEIGHTS.dateUrgency +
       scores.ticketStatus * WEIGHTS.ticketStatus +
-      scores.venueCapacity * WEIGHTS.venueCapacity +
+      scores.buzz * WEIGHTS.buzz +
+      scores.organizer * WEIGHTS.organizer +
       scores.artistPopularity * WEIGHTS.artistPopularity
   );
 
@@ -148,6 +192,7 @@ module.exports = {
   isHighValue,
   calcVenueCapacityScore,
   calcTicketStatusScore,
+  calcDateUrgencyScore,
   WEIGHTS,
   HIGH_VALUE_THRESHOLD,
 };
